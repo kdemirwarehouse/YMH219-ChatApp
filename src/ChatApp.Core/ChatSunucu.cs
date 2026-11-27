@@ -1,4 +1,6 @@
 using System.Collections.Concurrent;
+using System.Security.Cryptography;
+using System.Text;
 using System.Net;
 using System.Net.Sockets;
 
@@ -47,6 +49,20 @@ public sealed class ChatSunucu : IDisposable
     {
         Gecmis = gecmis ?? new MesajGecmisi();
     }
+
+    /// <summary>
+    /// Sunucu parolası. Boş/null ise herkes katılabilir; doluysa Katil mesajındaki parola eşleşmelidir.
+    /// Karşılaştırma SHA-256 özetleri üzerinde sabit zamanlı yapılır (zamanlama saldırısına karşı).
+    /// </summary>
+    public string? Parola
+    {
+        get => _parola;
+        set => _parola = string.IsNullOrEmpty(value) ? null : value;
+    }
+    private string? _parola;
+
+    /// <summary>Yanlış parola denemesinden sonra cevap vermeden önce beklenecek süre (kaba kuvvete karşı).</summary>
+    public TimeSpan YanlisParolaBeklemesi { get; set; } = TimeSpan.FromSeconds(1);
 
     public bool Calisiyor => _dinleyici is not null;
     public int Port { get; private set; }
@@ -114,9 +130,11 @@ public sealed class ChatSunucu : IDisposable
             zamanAsimi.CancelAfter(TimeSpan.FromSeconds(10));
             var ilk = await baglanti.OkuAsync(zamanAsimi.Token).ConfigureAwait(false);
 
-            string? hata = KatilmaHatasi(ilk);
+            string? hata = KatilmaHatasi(ilk) ?? ParolaHatasi(ilk);
             if (hata is not null)
             {
+                if (hata == YanlisParolaMetni)
+                    await Task.Delay(YanlisParolaBeklemesi, iptal).ConfigureAwait(false);
                 GunlukYaz($"{baglanti.UzakAdres} reddedildi: {hata}");
                 await baglanti.GonderAsync(ChatMesaji.HataMesaji(hata), iptal).ConfigureAwait(false);
                 return;
@@ -189,6 +207,21 @@ public sealed class ChatSunucu : IDisposable
         return null;
     }
 
+    public const string YanlisParolaMetni = "Sunucu parolası hatalı.";
+
+    private string? ParolaHatasi(ChatMesaji? ilk)
+    {
+        string? beklenen = _parola;
+        if (beklenen is null)
+            return null;
+        return ParolalarEsit(beklenen, ilk?.Parola ?? "") ? null : YanlisParolaMetni;
+    }
+
+    /// <summary>İki parolayı sabit zamanlı karşılaştırır.</summary>
+    public static bool ParolalarEsit(string a, string b) =>
+        CryptographicOperations.FixedTimeEquals(SHA256.HashData(Encoding.UTF8.GetBytes(a)),
+                                                SHA256.HashData(Encoding.UTF8.GetBytes(b)));
+
     private async Task MesajiIsleAsync(BagliIstemci istemci, ChatMesaji gelen)
     {
         if (string.IsNullOrWhiteSpace(gelen.Metin))
@@ -196,7 +229,7 @@ public sealed class ChatSunucu : IDisposable
 
         // Gönderen ve zaman sunucu tarafından belirlenir; istemci başkası adına mesaj atamaz.
         istemci.MesajSayisi++;
-        var mesaj = gelen with { Gonderen = istemci.KullaniciAdi, Zaman = DateTime.Now, Kullanicilar = null, Gecmis = null };
+        var mesaj = gelen with { Gonderen = istemci.KullaniciAdi, Zaman = DateTime.Now, Kullanicilar = null, Gecmis = null, Parola = null };
 
         switch (gelen.Tur)
         {

@@ -52,7 +52,7 @@ Doğrudan açmak için: `ChatApp.exe --sunucu` veya `ChatApp.exe --istemci`.
 **Yerel ağda deneme:** Sunucuyu bir bilgisayarda başlatın; diğer bilgisayardaki istemcide sunucu adresi olarak
 o bilgisayarın IP'sini (`ipconfig` → IPv4) yazın. Windows Güvenlik Duvarı ilk çalıştırmada izin isteyebilir.
 
-**Testler:** `dotnet run --project tests/ChatApp.Tests` — gerçek TCP bağlantılarıyla 14 test.
+**Testler:** `dotnet run --project tests/ChatApp.Tests` — gerçek TCP bağlantılarıyla 15 test.
 
 ## Temel Özellikler
 
@@ -71,6 +71,9 @@ o bilgisayarın IP'sini (`ipconfig` → IPv4) yazın. Windows Güvenlik Duvarı 
   - **Özel mesaj** — çevrimiçi listesinden kullanıcı seçip "Seçili kişiye özel"
   - **Mesaj geçmişini .txt dosyasına kaydetme**
   - Katıldı / ayrıldı bildirimleri ve canlı çevrimiçi listesi
+  - **Sunucu parolası (kullanıcı doğrulama):** sunucu parola ile başlatılırsa istemciler bağlanırken aynı parolayı
+    girmelidir. Karşılaştırma SHA-256 özetleri üzerinde `CryptographicOperations.FixedTimeEquals` ile sabit zamanlı yapılır;
+    yanlış denemeden sonra 1 sn beklenir. Parola hiçbir zaman yayınlanmaz veya günlüğe yazılmaz.
   - **Kalıcı sunucu geçmişi:** herkese açık mesajlar ve katıldı/ayrıldı bildirimleri sunucuda
     `%LOCALAPPDATA%\YMH219-ChatApp\sohbet-gecmisi.jsonl` dosyasına (JSON Lines) yazılır; sunucu yeniden açılınca yüklenir.
     Yeni katılan kullanıcıya **son 50 mesaj** soluk renkte ve tarihli gönderilir. Özel mesajlar gizlilik gereği geçmişe yazılmaz.
@@ -115,4 +118,4 @@ Ayrıntılı açıklama: [KOD-REHBERI.md](KOD-REHBERI.md)
 ## Bilinen Sınırlamalar / Geliştirme Notları
 
 - Mesajlar şifrelenmez (TLS yok); yalnızca ders/yerel ağ kullanımı içindir.
-- Tek bir sohbet odası vardır; kullanıcı doğrulaması (parola) yoktur.
+- Tek bir sohbet odası vardır.

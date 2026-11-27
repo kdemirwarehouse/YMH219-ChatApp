@@ -18,20 +18,22 @@ public class SunucuForm : Form
     private readonly ListView lvIstemciler;
     private readonly ListBox lstGunluk;
     private readonly Button btnGecmisSil;
+    private readonly TextBox txtParola;
 
     public SunucuForm()
     {
         Text = "Chat Sunucusu";
         Font = new Font("Segoe UI", 9.5F);
         StartPosition = FormStartPosition.CenterScreen;
-        ClientSize = new Size(720, 520);
+        ClientSize = new Size(820, 540);
         MinimumSize = new Size(600, 420);
 
         // --- Üst panel: port ve butonlar
-        var pnlUst = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 48, Padding = new Padding(8, 10, 8, 0) };
+        var pnlUst = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(8, 10, 8, 6) };
         nudPort = new NumericUpDown { Name = "nudPort", Minimum = 1, Maximum = 65535, Value = 5000, Width = 80 };
         btnBaslat = new Button { Name = "btnBaslat", Text = "Sunucuyu Başlat", AutoSize = true };
         btnDurdur = new Button { Name = "btnDurdur", Text = "Durdur", AutoSize = true, Enabled = false };
+        txtParola = new TextBox { Name = "txtParola", Width = 110, UseSystemPasswordChar = true, PlaceholderText = "parola (isteğe bağlı)" };
         btnGecmisSil = new Button { Name = "btnGecmisSil", Text = "Geçmişi Sil", AutoSize = true };
         lblDurum = new Label
         {
@@ -42,7 +44,9 @@ public class SunucuForm : Form
         pnlUst.Controls.AddRange(new Control[]
         {
             new Label { Text = "Port:", AutoSize = true, Padding = new Padding(0, 5, 0, 0) },
-            nudPort, btnBaslat, btnDurdur, btnGecmisSil, lblDurum
+            nudPort,
+            new Label { Text = "Parola:", AutoSize = true, Padding = new Padding(6, 5, 0, 0) }, txtParola,
+            btnBaslat, btnDurdur, btnGecmisSil, lblDurum
         });
 
         // --- Bağlı istemciler
@@ -93,6 +97,7 @@ public class SunucuForm : Form
     {
         try
         {
+            _sunucu.Parola = txtParola.Text;
             _sunucu.Baslat((int)nudPort.Value);
         }
         catch (SocketException ex)
@@ -108,9 +113,9 @@ public class SunucuForm : Form
     {
         bool calisiyor = _sunucu.Calisiyor;
         btnBaslat.Enabled = !calisiyor;
-        nudPort.Enabled = !calisiyor;
+        nudPort.Enabled = txtParola.Enabled = !calisiyor;
         btnDurdur.Enabled = calisiyor;
-        lblDurum.Text = calisiyor ? $"Çalışıyor — port {_sunucu.Port}" : "Durduruldu";
+        lblDurum.Text = calisiyor ? $"Çalışıyor — port {_sunucu.Port}" + (_sunucu.Parola is null ? "" : " (parolalı)") : "Durduruldu";
         lblDurum.BackColor = calisiyor ? Color.FromArgb(30, 140, 60) : Color.DimGray;
         Text = calisiyor ? $"Chat Sunucusu — port {_sunucu.Port}" : "Chat Sunucusu";
         IstemciListesiniYenile();

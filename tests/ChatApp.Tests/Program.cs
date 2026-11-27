@@ -250,6 +250,27 @@ await Test("Geçmiş dosyaya yazılır ve yeni sunucuda yüklenir; kapasite aş�
     return Task.CompletedTask;
 });
 
+await Test("Parolalı sunucu: doğru parola kabul, yanlış/eksik parola reddedilir", async () =>
+{
+    var sunucu = new ChatSunucu { Parola = "gizli123", YanlisParolaBeklemesi = TimeSpan.Zero };
+    sunucu.Baslat(0, IPAddress.Loopback);
+    var (ali, _) = YeniIstemci();
+    await ali.BaglanAsync("127.0.0.1", sunucu.Port, "Ali", parola: "gizli123");
+    Dogrula(ali.Bagli, "Doğru parola ile bağlanılmalı");
+
+    foreach (var yanlis in new[] { "yanlis", null })
+    {
+        var (veli, _) = YeniIstemci();
+        string? hata = null;
+        try { await veli.BaglanAsync("127.0.0.1", sunucu.Port, "Veli", parola: yanlis); }
+        catch (ChatBaglantiHatasi ex) { hata = ex.Message; }
+        Dogrula(hata == ChatSunucu.YanlisParolaMetni, $"Parola hatası beklenirdi, gelen: {hata}");
+        Dogrula(!sunucu.Istemciler.Any(i => i.KullaniciAdi == "Veli"), "Veli listede olmamalı");
+    }
+    Dogrula(ChatSunucu.ParolalarEsit("abc", "abc") && !ChatSunucu.ParolalarEsit("abc", "abd"), "Sabit zamanlı karşılaştırma doğru çalışmalı");
+    sunucu.Durdur();
+});
+
 await Test("Bağlı değilken mesaj göndermek hata verir", async () =>
 {
     var (ali, _) = YeniIstemci();

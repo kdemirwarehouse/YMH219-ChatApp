@@ -34,6 +34,9 @@ public sealed record ChatMesaji
     public DateTime Zaman { get; init; } = DateTime.Now;
     public List<string>? Kullanicilar { get; init; }
 
+    /// <summary>Yalnızca Katil mesajında: sunucu parola istiyorsa istemcinin gönderdiği parola. Hiçbir zaman yayınlanmaz.</summary>
+    public string? Parola { get; init; }
+
     /// <summary>Yeni katılana gönderilen eski (geçmiş) mesaj mı? Arayüz bunları soluk gösterir.</summary>
     public bool? Gecmis { get; init; }
 

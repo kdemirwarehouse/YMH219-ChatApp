@@ -25,6 +25,7 @@ public class IstemciForm : Form
     private readonly Button btnGonder;
     private readonly Button btnGecmisKaydet;
     private readonly CheckBox chkYenidenBaglan;
+    private readonly TextBox txtParola;
 
     public IstemciForm(int numara = 1)
     {
@@ -39,6 +40,7 @@ public class IstemciForm : Form
         txtSunucu = new TextBox { Name = "txtSunucu", Text = "127.0.0.1", Width = 110 };
         nudPort = new NumericUpDown { Name = "nudPort", Minimum = 1, Maximum = 65535, Value = 5000, Width = 70 };
         txtKullanici = new TextBox { Name = "txtKullanici", Width = 110, MaxLength = ChatSunucu.MaksimumKullaniciAdiUzunlugu, PlaceholderText = "kullanıcı adı" };
+        txtParola = new TextBox { Name = "txtParola", Width = 90, UseSystemPasswordChar = true, PlaceholderText = "(yoksa boş)" };
         btnBaglan = new Button { Name = "btnBaglan", Text = "Bağlan", AutoSize = true };
         btnKes = new Button { Name = "btnKes", Text = "Bağlantıyı Kes", AutoSize = true, Enabled = false };
         chkYenidenBaglan = new CheckBox { Name = "chkYenidenBaglan", Text = "Otomatik yeniden bağlan", AutoSize = true, Checked = true, Margin = new Padding(8, 6, 0, 0) };
@@ -49,7 +51,7 @@ public class IstemciForm : Form
         };
         pnlBaglanti.Controls.AddRange(new Control[]
         {
-            Etiket("Sunucu:"), txtSunucu, Etiket("Port:"), nudPort, Etiket("Ad:"), txtKullanici, btnBaglan, btnKes, chkYenidenBaglan, lblDurum
+            Etiket("Sunucu:"), txtSunucu, Etiket("Port:"), nudPort, Etiket("Ad:"), txtKullanici, Etiket("Parola:"), txtParola, btnBaglan, btnKes, chkYenidenBaglan, lblDurum
         });
 
         // --- Alt panel: mesaj yazma
@@ -129,7 +131,7 @@ public class IstemciForm : Form
         try
         {
             // await sırasında arayüz donmaz; devamı yine UI iş parçacığında çalışır
-            await _istemci.BaglanAsync(txtSunucu.Text, (int)nudPort.Value, txtKullanici.Text);
+            await _istemci.BaglanAsync(txtSunucu.Text, (int)nudPort.Value, txtKullanici.Text, parola: txtParola.Text);
             txtMesaj.Focus();
         }
         catch (ChatBaglantiHatasi ex)
@@ -256,7 +258,7 @@ public class IstemciForm : Form
         bool bagli = _istemci.Bagli;
         bool deniyor = _istemci.YenidenBaglaniyorMu && !bagli;
         btnBaglan.Enabled = !bagli && !deniyor;
-        txtSunucu.Enabled = nudPort.Enabled = txtKullanici.Enabled = !bagli && !deniyor;
+        txtSunucu.Enabled = nudPort.Enabled = txtKullanici.Enabled = txtParola.Enabled = !bagli && !deniyor;
         btnKes.Enabled = bagli || deniyor;
         txtMesaj.Enabled = btnGonder.Enabled = chkOzel.Enabled = bagli;
         lblDurum.Text = bagli ? $"Bağlı: {_istemci.KullaniciAdi}" : "Bağlı değil";
