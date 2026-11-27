@@ -39,6 +39,15 @@ public sealed class ChatSunucu : IDisposable
     public event EventHandler<ChatMesaji>? MesajIletildi;
     public event EventHandler<string>? Gunluk;
 
+    /// <summary>Herkese açık mesajların geçmişi; yeni katılanlara son 50 mesaj gönderilir.</summary>
+    public MesajGecmisi Gecmis { get; }
+
+    /// <param name="gecmis">Geçmiş deposu. null ise yalnızca bellekte tutulan bir geçmiş kullanılır.</param>
+    public ChatSunucu(MesajGecmisi? gecmis = null)
+    {
+        Gecmis = gecmis ?? new MesajGecmisi();
+    }
+
     public bool Calisiyor => _dinleyici is not null;
     public int Port { get; private set; }
 
@@ -124,7 +133,9 @@ public sealed class ChatSunucu : IDisposable
             GunlukYaz($"{istemci.KullaniciAdi} bağlandı ({istemci.UzakAdres}).");
             IstemciBaglandi?.Invoke(this, istemci);
             await baglanti.GonderAsync(ChatMesaji.Sistem($"Hoş geldin {istemci.KullaniciAdi}! Sohbete katıldın."), iptal).ConfigureAwait(false);
-            await HerkeseGonderAsync(ChatMesaji.Sistem($"{istemci.KullaniciAdi} sohbete katıldı."), haric: istemci.KullaniciAdi).ConfigureAwait(false);
+            foreach (var eski in Gecmis.SonMesajlar(50))
+                await baglanti.GonderAsync(eski, iptal).ConfigureAwait(false);
+            await HerkeseGonderAsync(Gecmise(ChatMesaji.Sistem($"{istemci.KullaniciAdi} sohbete katıldı.")), haric: istemci.KullaniciAdi).ConfigureAwait(false);
             await KullaniciListesiniGonderAsync().ConfigureAwait(false);
 
             // 2) Mesaj döngüsü
@@ -156,7 +167,7 @@ public sealed class ChatSunucu : IDisposable
                 IstemciAyrildi?.Invoke(this, istemci);
                 if (Calisiyor)
                 {
-                    await HerkeseGonderAsync(ChatMesaji.Sistem($"{istemci.KullaniciAdi} sohbetten ayrıldı.")).ConfigureAwait(false);
+                    await HerkeseGonderAsync(Gecmise(ChatMesaji.Sistem($"{istemci.KullaniciAdi} sohbetten ayrıldı."))).ConfigureAwait(false);
                     await KullaniciListesiniGonderAsync().ConfigureAwait(false);
                 }
             }
@@ -185,13 +196,13 @@ public sealed class ChatSunucu : IDisposable
 
         // Gönderen ve zaman sunucu tarafından belirlenir; istemci başkası adına mesaj atamaz.
         istemci.MesajSayisi++;
-        var mesaj = gelen with { Gonderen = istemci.KullaniciAdi, Zaman = DateTime.Now, Kullanicilar = null };
+        var mesaj = gelen with { Gonderen = istemci.KullaniciAdi, Zaman = DateTime.Now, Kullanicilar = null, Gecmis = null };
 
         switch (gelen.Tur)
         {
             case MesajTuru.Sohbet:
                 MesajIletildi?.Invoke(this, mesaj);
-                await HerkeseGonderAsync(mesaj).ConfigureAwait(false);
+                await HerkeseGonderAsync(Gecmise(mesaj)).ConfigureAwait(false);
                 break;
 
             case MesajTuru.Ozel when gelen.Alici is not null:
@@ -208,6 +219,13 @@ public sealed class ChatSunucu : IDisposable
                 }
                 break;
         }
+    }
+
+    /// <summary>Mesajı geçmişe ekleyip aynen döndürür (zincirleme kullanım için).</summary>
+    private ChatMesaji Gecmise(ChatMesaji mesaj)
+    {
+        Gecmis.Ekle(mesaj);
+        return mesaj;
     }
 
     private Task KullaniciListesiniGonderAsync() =>

@@ -9,7 +9,7 @@ namespace ChatApp;
 /// </summary>
 public class SunucuForm : Form
 {
-    private readonly ChatSunucu _sunucu = new();
+    private readonly ChatSunucu _sunucu = new(new MesajGecmisi(MesajGecmisi.VarsayilanDosya));
 
     private readonly NumericUpDown nudPort;
     private readonly Button btnBaslat;
@@ -17,6 +17,7 @@ public class SunucuForm : Form
     private readonly Label lblDurum;
     private readonly ListView lvIstemciler;
     private readonly ListBox lstGunluk;
+    private readonly Button btnGecmisSil;
 
     public SunucuForm()
     {
@@ -31,6 +32,7 @@ public class SunucuForm : Form
         nudPort = new NumericUpDown { Name = "nudPort", Minimum = 1, Maximum = 65535, Value = 5000, Width = 80 };
         btnBaslat = new Button { Name = "btnBaslat", Text = "Sunucuyu Başlat", AutoSize = true };
         btnDurdur = new Button { Name = "btnDurdur", Text = "Durdur", AutoSize = true, Enabled = false };
+        btnGecmisSil = new Button { Name = "btnGecmisSil", Text = "Geçmişi Sil", AutoSize = true };
         lblDurum = new Label
         {
             Name = "lblDurum", AutoSize = true, Padding = new Padding(10, 5, 10, 5),
@@ -40,7 +42,7 @@ public class SunucuForm : Form
         pnlUst.Controls.AddRange(new Control[]
         {
             new Label { Text = "Port:", AutoSize = true, Padding = new Padding(0, 5, 0, 0) },
-            nudPort, btnBaslat, btnDurdur, lblDurum
+            nudPort, btnBaslat, btnDurdur, btnGecmisSil, lblDurum
         });
 
         // --- Bağlı istemciler
@@ -70,6 +72,15 @@ public class SunucuForm : Form
         btnBaslat.Click += BtnBaslat_Click;
         btnDurdur.Click += (_, _) => { _sunucu.Durdur(); ArayuzuGuncelle(); };
         FormClosed += (_, _) => _sunucu.Dispose();
+        btnGecmisSil.Click += (_, _) =>
+        {
+            if (MessageBox.Show(this, $"Kayıtlı {_sunucu.Gecmis.Sayi} mesajlık sohbet geçmişi silinsin mi?", "Geçmişi sil",
+                    MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+                return;
+            _sunucu.Gecmis.Temizle();
+            GunlugeEkle($"[{DateTime.Now:HH:mm:ss}] Sohbet geçmişi silindi.");
+        };
+        Load += (_, _) => GunlugeEkle($"[{DateTime.Now:HH:mm:ss}] Geçmiş dosyası: {_sunucu.Gecmis.DosyaYolu} ({_sunucu.Gecmis.Sayi} mesaj yüklendi)");
 
         // Core olayları -> arayüz (UI iş parçacığına aktarılarak)
         _sunucu.Gunluk += (_, metin) => UIdaCalistir(() => GunlugeEkle(metin));

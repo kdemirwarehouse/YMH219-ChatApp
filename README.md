@@ -52,7 +52,7 @@ Doğrudan açmak için: `ChatApp.exe --sunucu` veya `ChatApp.exe --istemci`.
 **Yerel ağda deneme:** Sunucuyu bir bilgisayarda başlatın; diğer bilgisayardaki istemcide sunucu adresi olarak
 o bilgisayarın IP'sini (`ipconfig` → IPv4) yazın. Windows Güvenlik Duvarı ilk çalıştırmada izin isteyebilir.
 
-**Testler:** `dotnet run --project tests/ChatApp.Tests` — gerçek TCP bağlantılarıyla 10 test.
+**Testler:** `dotnet run --project tests/ChatApp.Tests` — gerçek TCP bağlantılarıyla 14 test.
 
 ## Temel Özellikler
 
@@ -71,6 +71,10 @@ o bilgisayarın IP'sini (`ipconfig` → IPv4) yazın. Windows Güvenlik Duvarı 
   - **Özel mesaj** — çevrimiçi listesinden kullanıcı seçip "Seçili kişiye özel"
   - **Mesaj geçmişini .txt dosyasına kaydetme**
   - Katıldı / ayrıldı bildirimleri ve canlı çevrimiçi listesi
+  - **Kalıcı sunucu geçmişi:** herkese açık mesajlar ve katıldı/ayrıldı bildirimleri sunucuda
+    `%LOCALAPPDATA%\YMH219-ChatApp\sohbet-gecmisi.jsonl` dosyasına (JSON Lines) yazılır; sunucu yeniden açılınca yüklenir.
+    Yeni katılan kullanıcıya **son 50 mesaj** soluk renkte ve tarihli gönderilir. Özel mesajlar gizlilik gereği geçmişe yazılmaz.
+    Sunucu penceresindeki **Geçmişi Sil** ile temizlenebilir.
   - **Otomatik yeniden bağlanma:** bağlantı beklenmedik şekilde koparsa (sunucu yeniden başlatıldı, ağ kesildi)
     istemci 1, 2, 4, 8… sn (en fazla 10 sn) arayla 10 kez yeniden bağlanmayı dener; durum göstergesinde deneme sayısı görünür.
     "Bağlantıyı Kes" döngüyü durdurur, istenirse "Otomatik yeniden bağlan" kutusuyla kapatılabilir.
@@ -96,6 +100,7 @@ YMH219-ChatApp/
 │   │   ├── ChatMesaji.cs           Mesaj modeli + JSON dönüşümü
 │   │   ├── JsonSatirBaglantisi.cs  TcpClient üzerinde satır okuma/yazma
 │   │   ├── ChatSunucu.cs           TcpListener, istemci yönetimi, yayın, özel mesaj
+│   │   ├── MesajGecmisi.cs         Son mesajlar + JSON Lines dosyasında kalıcı geçmiş
 │   │   └── ChatIstemci.cs          Bağlanma, gönderme, arka planda okuma
 │   └── ChatApp/                    Windows Forms
 │       ├── BaslangicForm.cs        Sunucu / istemci seçimi
@@ -111,4 +116,3 @@ Ayrıntılı açıklama: [KOD-REHBERI.md](KOD-REHBERI.md)
 
 - Mesajlar şifrelenmez (TLS yok); yalnızca ders/yerel ağ kullanımı içindir.
 - Tek bir sohbet odası vardır; kullanıcı doğrulaması (parola) yoktur.
-- Sunucu kapanınca geçmiş saklanmaz; geçmiş yalnızca istemcide "Geçmişi Kaydet" ile dosyaya yazılabilir.

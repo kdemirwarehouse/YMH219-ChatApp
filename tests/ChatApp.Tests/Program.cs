@@ -216,6 +216,40 @@ await Test("Bağlantıyı Kes, devam eden yeniden bağlanmayı durdurur", async 
     Dogrula(!ali.YenidenBaglaniyorMu && !ali.Bagli, "Döngü durmalı");
 });
 
+await Test("Yeni katılan son mesajları geçmiş olarak alır; özel mesajlar geçmişe girmez", async () =>
+{
+    var sunucu = YeniSunucu();
+    var (ali, aliKutu) = YeniIstemci();
+    var (ayse, _) = YeniIstemci();
+    await ali.BaglanAsync("127.0.0.1", sunucu.Port, "Ali");
+    await ayse.BaglanAsync("127.0.0.1", sunucu.Port, "Ayse");
+    await ali.GonderAsync("ilk mesaj");
+    await ali.OzelGonderAsync("Ayse", "gizli");
+    await Bekle(aliKutu, m => m.Metin == "gizli");
+
+    var (veli, veliKutu) = YeniIstemci();
+    await veli.BaglanAsync("127.0.0.1", sunucu.Port, "Veli");
+    var eski = await Bekle(veliKutu, m => m.Gecmis == true && m.Metin == "ilk mesaj");
+    Dogrula(eski.Gonderen == "Ali", "Geçmiş mesajın göndereni korunmalı");
+    Dogrula(sunucu.Gecmis.SonMesajlar().All(m => m.Tur != MesajTuru.Ozel), "Özel mesaj geçmişte olmamalı");
+    sunucu.Durdur();
+});
+
+await Test("Geçmiş dosyaya yazılır ve yeni sunucuda yüklenir; kapasite aşılınca eskiler düşer", () =>
+{
+    string dosya = Path.Combine(Path.GetTempPath(), $"chat-gecmis-{Guid.NewGuid():N}.jsonl");
+    var g1 = new MesajGecmisi(dosya, kapasite: 3);
+    for (int i = 1; i <= 5; i++)
+        g1.Ekle(new ChatMesaji { Tur = MesajTuru.Sohbet, Gonderen = "Ali", Metin = $"m{i}" });
+    g1.Ekle(new ChatMesaji { Tur = MesajTuru.Ozel, Gonderen = "Ali", Alici = "Ayse", Metin = "gizli" });
+    var g2 = new MesajGecmisi(dosya, kapasite: 3);
+    var metinler = g2.SonMesajlar().Select(m => m.Metin).ToList();
+    Dogrula(metinler.SequenceEqual(new[] { "m3", "m4", "m5" }), $"Son 3 mesaj beklenirdi: {string.Join(",", metinler)}");
+    g2.Temizle();
+    Dogrula(!File.Exists(dosya) && g2.Sayi == 0, "Temizle dosyayı ve belleği silmeli");
+    return Task.CompletedTask;
+});
+
 await Test("Bağlı değilken mesaj göndermek hata verir", async () =>
 {
     var (ali, _) = YeniIstemci();

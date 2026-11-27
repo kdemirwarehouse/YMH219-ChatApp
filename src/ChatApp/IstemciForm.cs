@@ -182,6 +182,9 @@ public class IstemciForm : Form
                 lstKullanicilar.SelectedItem = secili;
             return;
         }
+        // Yeniden bağlanınca sunucu geçmişi tekrar gönderir; zaten gösterilmiş mesajları atla
+        if (m.Gecmis == true && _gecmis.Any(g => g.Zaman == m.Zaman && g.Gonderen == m.Gonderen && g.Metin == m.Metin))
+            return;
         MesajEkle(m);
         ArayuzuGuncelle();
     }
@@ -203,7 +206,7 @@ public class IstemciForm : Form
         if (e.Index < 0 || lstMesajlar.Items[e.Index] is not ChatMesaji m)
             return;
 
-        Color renk = m.Tur switch
+        Color renk = m.Gecmis == true ? Color.FromArgb(140, 140, 150) : m.Tur switch
         {
             MesajTuru.Hata => Color.Firebrick,
             MesajTuru.Sistem => Color.Gray,
