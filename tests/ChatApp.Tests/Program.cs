@@ -296,6 +296,47 @@ await Test("Odalar: mesajlar yalnızca aynı odaya gider, oda değiştirme ve li
     sunucu.Durdur();
 });
 
+await Test("TLS: şifreli bağlantı, TOFU parmak izi kaydı ve değişen sertifikanın reddi", async () =>
+{
+    string klasor = Path.Combine(Path.GetTempPath(), $"chat-tls-{Guid.NewGuid():N}");
+    var bilinen = new BilinenSunucular(Path.Combine(klasor, "bilinen.txt"));
+    var sunucu = new ChatSunucu { Sertifika = TlsYardimcisi.SertifikaYukleVeyaOlustur(Path.Combine(klasor, "a.pfx")) };
+    sunucu.Baslat(0, IPAddress.Loopback);
+    int port = sunucu.Port;
+
+    var (ali, aliKutu) = YeniIstemci();
+    ali.BilinenSunucular = bilinen;
+    await ali.BaglanAsync("127.0.0.1", port, "Ali", tls: true);
+    Dogrula(ali.Sifreli && ali.YeniSunucuKaydedildi, "İlk TLS bağlantısında parmak izi kaydedilmeli");
+    await ali.GonderAsync("şifreli merhaba");
+    await Bekle(aliKutu, m => m.Metin == "şifreli merhaba");
+    ali.BaglantiyiKes();
+
+    var (ali2, _) = YeniIstemci();
+    ali2.BilinenSunucular = bilinen;
+    await ali2.BaglanAsync("127.0.0.1", port, "Ali", tls: true);
+    Dogrula(ali2.Sifreli && !ali2.YeniSunucuKaydedildi, "İkinci bağlantıda parmak izi doğrulanmalı");
+    ali2.BaglantiyiKes();
+
+    // TLS'siz istemci TLS sunucusuna bağlanamaz
+    var (duz, _) = YeniIstemci();
+    bool duzHata = false;
+    try { await duz.BaglanAsync("127.0.0.1", port, "Duz", zamanAsimi: TimeSpan.FromSeconds(3)); } catch (ChatBaglantiHatasi) { duzHata = true; }
+    Dogrula(duzHata, "Şifresiz istemci reddedilmeli");
+    sunucu.Durdur();
+
+    // Aynı adreste farklı sertifikalı sunucu: parmak izi uyuşmazlığı
+    var sahte = new ChatSunucu { Sertifika = TlsYardimcisi.SertifikaYukleVeyaOlustur(Path.Combine(klasor, "b.pfx")) };
+    sahte.Baslat(port, IPAddress.Loopback);
+    var (ali3, _) = YeniIstemci();
+    ali3.BilinenSunucular = bilinen;
+    string? hata = null;
+    try { await ali3.BaglanAsync("127.0.0.1", port, "Ali", tls: true); } catch (ChatBaglantiHatasi ex) { hata = ex.Message; }
+    Dogrula(hata is not null && hata.Contains("GÜVENLİK UYARISI"), $"Parmak izi uyuşmazlığı beklenirdi: {hata}");
+    sahte.Durdur();
+    try { Directory.Delete(klasor, true); } catch (IOException) { }
+});
+
 await Test("Bağlı değilken mesaj göndermek hata verir", async () =>
 {
     var (ali, _) = YeniIstemci();

@@ -1,4 +1,7 @@
 using System.Collections.Concurrent;
+using System.Net.Security;
+using System.Security.Authentication;
+using System.Security.Cryptography.X509Certificates;
 using System.Security.Cryptography;
 using System.Text;
 using System.Net;
@@ -64,6 +67,14 @@ public sealed class ChatSunucu : IDisposable
     }
     private string? _parola;
 
+    /// <summary>
+    /// TLS sertifikası. Atanırsa tüm bağlantılar SslStream (TLS 1.2/1.3) ile şifrelenir;
+    /// null ise bağlantılar düz metindir.
+    /// </summary>
+    public X509Certificate2? Sertifika { get; set; }
+
+    public bool TlsAcik => Sertifika is not null;
+
     /// <summary>Yanlış parola denemesinden sonra cevap vermeden önce beklenecek süre (kaba kuvvete karşı).</summary>
     public TimeSpan YanlisParolaBeklemesi { get; set; } = TimeSpan.FromSeconds(1);
 
@@ -85,7 +96,7 @@ public sealed class ChatSunucu : IDisposable
         _dinleyici = dinleyici;
         Port = ((IPEndPoint)dinleyici.LocalEndpoint).Port;
         _iptal = new CancellationTokenSource();
-        GunlukYaz($"Sunucu {Port} portunda dinlemeye başladı.");
+        GunlukYaz($"Sunucu {Port} portunda dinlemeye başladı" + (TlsAcik ? $" (TLS açık, parmak izi {TlsYardimcisi.ParmakIzi(Sertifika!)[..23]}...)." : " (şifresiz)."));
         _ = KabulDongusuAsync(dinleyici, _iptal.Token);
     }
 
@@ -122,9 +133,41 @@ public sealed class ChatSunucu : IDisposable
         }
     }
 
+    /// <summary>TLS açıksa el sıkışmasını yapar ve şifreli akışı döndürür.</summary>
+    private async Task<JsonSatirBaglantisi?> BaglantiHazirlaAsync(TcpClient tcp, CancellationToken iptal)
+    {
+        var sertifika = Sertifika;
+        if (sertifika is null)
+            return new JsonSatirBaglantisi(tcp);
+
+        var ssl = new SslStream(tcp.GetStream(), leaveInnerStreamOpen: false);
+        try
+        {
+            using var zamanAsimi = CancellationTokenSource.CreateLinkedTokenSource(iptal);
+            zamanAsimi.CancelAfter(TimeSpan.FromSeconds(10));
+            await ssl.AuthenticateAsServerAsync(new SslServerAuthenticationOptions
+            {
+                ServerCertificate = sertifika,
+                EnabledSslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13,
+                ClientCertificateRequired = false
+            }, zamanAsimi.Token).ConfigureAwait(false);
+            return new JsonSatirBaglantisi(tcp, ssl);
+        }
+        catch (Exception ex) when (ex is AuthenticationException or IOException or OperationCanceledException or SocketException)
+        {
+            GunlukYaz($"{tcp.Client.RemoteEndPoint} TLS el sıkışması başarısız (istemci TLS kullanmıyor olabilir): {ex.Message}");
+            ssl.Dispose();
+            tcp.Dispose();
+            return null;
+        }
+    }
+
     private async Task IstemciyiYonetAsync(TcpClient tcp, CancellationToken iptal)
     {
-        var baglanti = new JsonSatirBaglantisi(tcp);
+        var hazir = await BaglantiHazirlaAsync(tcp, iptal).ConfigureAwait(false);
+        if (hazir is null)
+            return;
+        var baglanti = hazir;
         BagliIstemci? istemci = null;
         try
         {

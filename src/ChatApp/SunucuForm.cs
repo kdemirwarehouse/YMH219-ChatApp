@@ -19,6 +19,7 @@ public class SunucuForm : Form
     private readonly ListBox lstGunluk;
     private readonly Button btnGecmisSil;
     private readonly TextBox txtParola;
+    private readonly CheckBox chkTls;
 
     public SunucuForm()
     {
@@ -34,6 +35,7 @@ public class SunucuForm : Form
         btnBaslat = new Button { Name = "btnBaslat", Text = "Sunucuyu Başlat", AutoSize = true };
         btnDurdur = new Button { Name = "btnDurdur", Text = "Durdur", AutoSize = true, Enabled = false };
         txtParola = new TextBox { Name = "txtParola", Width = 110, UseSystemPasswordChar = true, PlaceholderText = "parola (isteğe bağlı)" };
+        chkTls = new CheckBox { Name = "chkTls", Text = "TLS", AutoSize = true, Checked = true, Margin = new Padding(8, 6, 0, 0) };
         btnGecmisSil = new Button { Name = "btnGecmisSil", Text = "Geçmişi Sil", AutoSize = true };
         lblDurum = new Label
         {
@@ -45,7 +47,7 @@ public class SunucuForm : Form
         {
             new Label { Text = "Port:", AutoSize = true, Padding = new Padding(0, 5, 0, 0) },
             nudPort,
-            new Label { Text = "Parola:", AutoSize = true, Padding = new Padding(6, 5, 0, 0) }, txtParola,
+            new Label { Text = "Parola:", AutoSize = true, Padding = new Padding(6, 5, 0, 0) }, txtParola, chkTls,
             btnBaslat, btnDurdur, btnGecmisSil, lblDurum
         });
 
@@ -99,6 +101,7 @@ public class SunucuForm : Form
         try
         {
             _sunucu.Parola = txtParola.Text;
+            _sunucu.Sertifika = chkTls.Checked ? TlsYardimcisi.SertifikaYukleVeyaOlustur() : null;
             _sunucu.Baslat((int)nudPort.Value);
         }
         catch (SocketException ex)
@@ -114,9 +117,9 @@ public class SunucuForm : Form
     {
         bool calisiyor = _sunucu.Calisiyor;
         btnBaslat.Enabled = !calisiyor;
-        nudPort.Enabled = txtParola.Enabled = !calisiyor;
+        nudPort.Enabled = txtParola.Enabled = chkTls.Enabled = !calisiyor;
         btnDurdur.Enabled = calisiyor;
-        lblDurum.Text = calisiyor ? $"Çalışıyor — port {_sunucu.Port}" + (_sunucu.Parola is null ? "" : " (parolalı)") : "Durduruldu";
+        lblDurum.Text = calisiyor ? $"Çalışıyor — port {_sunucu.Port}" + (_sunucu.TlsAcik ? " · TLS" : " · şifresiz") + (_sunucu.Parola is null ? "" : " · parolalı") : "Durduruldu";
         lblDurum.BackColor = calisiyor ? Color.FromArgb(30, 140, 60) : Color.DimGray;
         Text = calisiyor ? $"Chat Sunucusu — port {_sunucu.Port}" : "Chat Sunucusu";
         IstemciListesiniYenile();

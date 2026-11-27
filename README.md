@@ -27,6 +27,7 @@ Nesne Tabanlı Programlama (YMH 219) dersi ek uygulama ödevidir.
 - `StreamReader.ReadLineAsync` / `StreamWriter.WriteLineAsync` — satır tabanlı protokol
 - `System.Text.Json` — her mesaj tek satırlık JSON olarak gönderilir
 - `async/await`, `CancellationToken`, `SemaphoreSlim`, `ConcurrentDictionary`
+- `System.Net.Security.SslStream`, `CertificateRequest` (kendinden imzalı X.509 sertifika), `SHA256`
 - **Harici NuGet paketi yoktur.**
 
 ## Kurulum ve Çalıştırma
@@ -52,7 +53,7 @@ Doğrudan açmak için: `ChatApp.exe --sunucu` veya `ChatApp.exe --istemci`.
 **Yerel ağda deneme:** Sunucuyu bir bilgisayarda başlatın; diğer bilgisayardaki istemcide sunucu adresi olarak
 o bilgisayarın IP'sini (`ipconfig` → IPv4) yazın. Windows Güvenlik Duvarı ilk çalıştırmada izin isteyebilir.
 
-**Testler:** `dotnet run --project tests/ChatApp.Tests` — gerçek TCP bağlantılarıyla 16 test.
+**Testler:** `dotnet run --project tests/ChatApp.Tests` — gerçek TCP bağlantılarıyla 17 test.
 
 ## Temel Özellikler
 
@@ -74,6 +75,11 @@ o bilgisayarın IP'sini (`ipconfig` → IPv4) yazın. Windows Güvenlik Duvarı 
   - **Özel mesaj** — çevrimiçi listesinden kullanıcı seçip "Seçili kişiye özel"
   - **Mesaj geçmişini .txt dosyasına kaydetme**
   - Katıldı / ayrıldı bildirimleri ve canlı çevrimiçi listesi
+  - **TLS ile şifreli bağlantı (varsayılan açık):** sunucu ilk açılışta kendinden imzalı bir RSA-2048 sertifika üretir
+    (`%LOCALAPPDATA%\YMH219-ChatApp\sunucu-sertifikasi.pfx`) ve tüm trafiği `SslStream` ile (TLS 1.2/1.3) şifreler.
+    İstemci sertifikanın SHA-256 parmak izini ilk bağlantıda kaydeder (**TOFU**, SSH `known_hosts` mantığı:
+    `bilinen-sunucular.txt`); sonraki bağlantılarda parmak izi değişirse "GÜVENLİK UYARISI" ile bağlantıyı reddeder.
+    Durum göstergesinde 🔒 simgesi ve sohbette parmak izi görünür. TLS kutusu kapatılarak eski şifresiz mod kullanılabilir.
   - **Sunucu parolası (kullanıcı doğrulama):** sunucu parola ile başlatılırsa istemciler bağlanırken aynı parolayı
     girmelidir. Karşılaştırma SHA-256 özetleri üzerinde `CryptographicOperations.FixedTimeEquals` ile sabit zamanlı yapılır;
     yanlış denemeden sonra 1 sn beklenir. Parola hiçbir zaman yayınlanmaz veya günlüğe yazılmaz.
@@ -107,6 +113,7 @@ YMH219-ChatApp/
 │   │   ├── JsonSatirBaglantisi.cs  TcpClient üzerinde satır okuma/yazma
 │   │   ├── ChatSunucu.cs           TcpListener, istemci yönetimi, yayın, özel mesaj
 │   │   ├── MesajGecmisi.cs         Son mesajlar + JSON Lines dosyasında kalıcı geçmiş
+│   │   ├── TlsYardimcisi.cs        Kendinden imzalı sertifika, parmak izi, TOFU deposu
 │   │   └── ChatIstemci.cs          Bağlanma, gönderme, arka planda okuma
 │   └── ChatApp/                    Windows Forms
 │       ├── BaslangicForm.cs        Sunucu / istemci seçimi
@@ -120,4 +127,3 @@ Ayrıntılı açıklama: [KOD-REHBERI.md](KOD-REHBERI.md)
 
 ## Bilinen Sınırlamalar / Geliştirme Notları
 
-- Mesajlar şifrelenmez (TLS yok); yalnızca ders/yerel ağ kullanımı içindir.
