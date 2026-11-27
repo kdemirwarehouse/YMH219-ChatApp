@@ -11,13 +11,36 @@ public sealed class ChatIstemci : IDisposable
     private JsonSatirBaglantisi? _baglanti;
     private CancellationTokenSource? _iptal;
     private bool _bilerekKapatildi;
+    private (string Sunucu, int Port, string Ad)? _sonBaglanti;
+    private CancellationTokenSource? _yenidenBaglanmaIptal;
 
     public event EventHandler<ChatMesaji>? MesajAlindi;
 
     /// <summary>Bağlantı beklenmedik şekilde koptuğunda sebebiyle tetiklenir.</summary>
     public event EventHandler<string>? BaglantiKoptu;
 
+    /// <summary>
+    /// Bağlantı beklenmedik şekilde koparsa (sunucu yeniden başlatıldı, ağ kesildi ...) istemci
+    /// artan bekleme süreleriyle (1, 2, 4, 8 sn ... en fazla 10 sn) kendiliğinden yeniden bağlanmayı dener.
+    /// </summary>
+    public bool OtomatikYenidenBaglan { get; set; }
+
+    /// <summary>Yeniden bağlanma denemesi sayısı üst sınırı.</summary>
+    public int MaksimumYenidenBaglanmaDenemesi { get; set; } = 10;
+
+    /// <summary>İlk bekleme süresi; her denemede iki katına çıkar (testlerde kısaltılabilir).</summary>
+    public TimeSpan IlkBekleme { get; set; } = TimeSpan.FromSeconds(1);
+
+    /// <summary>Yeniden bağlanma denemesi başlamadan önce (deneme no, bekleme süresi) ile tetiklenir.</summary>
+    public event EventHandler<(int Deneme, TimeSpan Bekleme)>? YenidenBaglaniyor;
+
+    /// <summary>Otomatik yeniden bağlanma başarılı olduğunda tetiklenir.</summary>
+    public event EventHandler? YenidenBaglandi;
+
     public bool Bagli => _baglanti is not null;
+
+    /// <summary>Şu anda otomatik yeniden bağlanma döngüsü çalışıyor mu?</summary>
+    public bool YenidenBaglaniyorMu => _yenidenBaglanmaIptal is not null;
     public string KullaniciAdi { get; private set; } = string.Empty;
 
     /// <summary>
@@ -54,6 +77,7 @@ public sealed class ChatIstemci : IDisposable
                 throw new ChatBaglantiHatasi(cevap.Metin);
 
             KullaniciAdi = kullaniciAdi.Trim();
+            _sonBaglanti = (sunucu.Trim(), port, KullaniciAdi);
             _baglanti = baglanti;
             _bilerekKapatildi = false;
             _iptal = new CancellationTokenSource();
@@ -130,8 +154,63 @@ public sealed class ChatIstemci : IDisposable
         Kapat(beklenmedik: true, sebep);
     }
 
-    /// <summary>Kullanıcının "Bağlantıyı Kes" isteği.</summary>
-    public void BaglantiyiKes() => Kapat(beklenmedik: false, null);
+    /// <summary>Kullanıcının "Bağlantıyı Kes" isteği (devam eden yeniden bağlanmayı da durdurur).</summary>
+    public void BaglantiyiKes()
+    {
+        YenidenBaglanmayiDurdur();
+        Kapat(beklenmedik: false, null);
+    }
+
+    private void YenidenBaglanmayiDurdur()
+    {
+        var iptal = Interlocked.Exchange(ref _yenidenBaglanmaIptal, null);
+        iptal?.Cancel();
+    }
+
+    /// <summary>
+    /// Artan beklemeli yeniden bağlanma döngüsü. Sunucu yeni açılmışsa eski oturumun adı bir süre
+    /// "kullanımda" görünebilir; bu da başarısız deneme sayılır ve tekrar denenir.
+    /// </summary>
+    private async Task YenidenBaglanAsync(string ilkSebep)
+    {
+        var bilgi = _sonBaglanti!.Value;
+        var iptal = new CancellationTokenSource();
+        if (Interlocked.CompareExchange(ref _yenidenBaglanmaIptal, iptal, null) is not null)
+            return; // zaten çalışıyor
+
+        TimeSpan bekleme = IlkBekleme;
+        string sonHata = ilkSebep;
+        try
+        {
+            for (int deneme = 1; deneme <= MaksimumYenidenBaglanmaDenemesi; deneme++)
+            {
+                YenidenBaglaniyor?.Invoke(this, (deneme, bekleme));
+                await Task.Delay(bekleme, iptal.Token).ConfigureAwait(false);
+                try
+                {
+                    await BaglanAsync(bilgi.Sunucu, bilgi.Port, bilgi.Ad).ConfigureAwait(false);
+                    if (iptal.IsCancellationRequested) { Kapat(beklenmedik: false, null); return; }
+                    YenidenBaglandi?.Invoke(this, EventArgs.Empty);
+                    return;
+                }
+                catch (ChatBaglantiHatasi ex)
+                {
+                    sonHata = ex.Message;
+                }
+                bekleme = TimeSpan.FromTicks(Math.Min(bekleme.Ticks * 2, TimeSpan.FromSeconds(10).Ticks));
+            }
+            BaglantiKoptu?.Invoke(this, $"{ilkSebep} Yeniden bağlanılamadı ({MaksimumYenidenBaglanmaDenemesi} deneme). Son hata: {sonHata}");
+        }
+        catch (OperationCanceledException)
+        {
+            // Kullanıcı "Bağlantıyı Kes" dedi
+        }
+        finally
+        {
+            Interlocked.CompareExchange(ref _yenidenBaglanmaIptal, null, iptal);
+            iptal.Dispose();
+        }
+    }
 
     private void Kapat(bool beklenmedik, string? sebep)
     {
@@ -145,7 +224,12 @@ public sealed class ChatIstemci : IDisposable
         baglanti.Dispose();
 
         if (beklenmedik && !_bilerekKapatildi)
-            BaglantiKoptu?.Invoke(this, sebep ?? "Bağlantı koptu.");
+        {
+            if (OtomatikYenidenBaglan && _sonBaglanti is not null)
+                _ = YenidenBaglanAsync(sebep ?? "Bağlantı koptu.");
+            else
+                BaglantiKoptu?.Invoke(this, sebep ?? "Bağlantı koptu.");
+        }
     }
 
     public void Dispose() => BaglantiyiKes();

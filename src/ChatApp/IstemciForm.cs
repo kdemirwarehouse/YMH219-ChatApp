@@ -24,22 +24,24 @@ public class IstemciForm : Form
     private readonly TextBox txtMesaj;
     private readonly Button btnGonder;
     private readonly Button btnGecmisKaydet;
+    private readonly CheckBox chkYenidenBaglan;
 
     public IstemciForm(int numara = 1)
     {
         Text = $"Chat İstemcisi #{numara}";
         Font = new Font("Segoe UI", 9.5F);
         StartPosition = FormStartPosition.CenterScreen;
-        ClientSize = new Size(760, 520);
+        ClientSize = new Size(900, 540);
         MinimumSize = new Size(640, 420);
 
         // --- Bağlantı paneli
-        var pnlBaglanti = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 46, Padding = new Padding(8, 10, 8, 0) };
+        var pnlBaglanti = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(8, 10, 8, 6) };
         txtSunucu = new TextBox { Name = "txtSunucu", Text = "127.0.0.1", Width = 110 };
         nudPort = new NumericUpDown { Name = "nudPort", Minimum = 1, Maximum = 65535, Value = 5000, Width = 70 };
         txtKullanici = new TextBox { Name = "txtKullanici", Width = 110, MaxLength = ChatSunucu.MaksimumKullaniciAdiUzunlugu, PlaceholderText = "kullanıcı adı" };
         btnBaglan = new Button { Name = "btnBaglan", Text = "Bağlan", AutoSize = true };
         btnKes = new Button { Name = "btnKes", Text = "Bağlantıyı Kes", AutoSize = true, Enabled = false };
+        chkYenidenBaglan = new CheckBox { Name = "chkYenidenBaglan", Text = "Otomatik yeniden bağlan", AutoSize = true, Checked = true, Margin = new Padding(8, 6, 0, 0) };
         lblDurum = new Label
         {
             Name = "lblDurum", AutoSize = true, Padding = new Padding(8, 4, 8, 4), Margin = new Padding(10, 0, 0, 0),
@@ -47,7 +49,7 @@ public class IstemciForm : Form
         };
         pnlBaglanti.Controls.AddRange(new Control[]
         {
-            Etiket("Sunucu:"), txtSunucu, Etiket("Port:"), nudPort, Etiket("Ad:"), txtKullanici, btnBaglan, btnKes, lblDurum
+            Etiket("Sunucu:"), txtSunucu, Etiket("Port:"), nudPort, Etiket("Ad:"), txtKullanici, btnBaglan, btnKes, chkYenidenBaglan, lblDurum
         });
 
         // --- Alt panel: mesaj yazma
@@ -93,6 +95,21 @@ public class IstemciForm : Form
         btnGecmisKaydet.Click += BtnGecmisKaydet_Click;
         FormClosed += (_, _) => _istemci.Dispose();
 
+        _istemci.OtomatikYenidenBaglan = chkYenidenBaglan.Checked;
+        chkYenidenBaglan.CheckedChanged += (_, _) => _istemci.OtomatikYenidenBaglan = chkYenidenBaglan.Checked;
+        _istemci.YenidenBaglaniyor += (_, d) => UIdaCalistir(() =>
+        {
+            if (d.Deneme == 1)
+                SistemMesajiEkle("Bağlantı koptu. Otomatik olarak yeniden bağlanılacak...");
+            ArayuzuGuncelle();
+            lblDurum.Text = $"Yeniden bağlanıyor ({d.Deneme}/{_istemci.MaksimumYenidenBaglanmaDenemesi}, {d.Bekleme.TotalSeconds:0} sn)";
+            lblDurum.BackColor = Color.DarkOrange;
+        });
+        _istemci.YenidenBaglandi += (_, _) => UIdaCalistir(() =>
+        {
+            SistemMesajiEkle("Yeniden bağlanıldı.");
+            ArayuzuGuncelle();
+        });
         _istemci.MesajAlindi += (_, m) => UIdaCalistir(() => MesajiIsle(m));
         _istemci.BaglantiKoptu += (_, sebep) => UIdaCalistir(() =>
         {
@@ -234,9 +251,10 @@ public class IstemciForm : Form
     private void ArayuzuGuncelle()
     {
         bool bagli = _istemci.Bagli;
-        btnBaglan.Enabled = !bagli;
-        txtSunucu.Enabled = nudPort.Enabled = txtKullanici.Enabled = !bagli;
-        btnKes.Enabled = bagli;
+        bool deniyor = _istemci.YenidenBaglaniyorMu && !bagli;
+        btnBaglan.Enabled = !bagli && !deniyor;
+        txtSunucu.Enabled = nudPort.Enabled = txtKullanici.Enabled = !bagli && !deniyor;
+        btnKes.Enabled = bagli || deniyor;
         txtMesaj.Enabled = btnGonder.Enabled = chkOzel.Enabled = bagli;
         lblDurum.Text = bagli ? $"Bağlı: {_istemci.KullaniciAdi}" : "Bağlı değil";
         lblDurum.BackColor = bagli ? Color.FromArgb(30, 140, 60) : Color.DimGray;

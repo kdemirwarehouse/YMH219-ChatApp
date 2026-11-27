@@ -71,6 +71,9 @@ o bilgisayarın IP'sini (`ipconfig` → IPv4) yazın. Windows Güvenlik Duvarı 
   - **Özel mesaj** — çevrimiçi listesinden kullanıcı seçip "Seçili kişiye özel"
   - **Mesaj geçmişini .txt dosyasına kaydetme**
   - Katıldı / ayrıldı bildirimleri ve canlı çevrimiçi listesi
+  - **Otomatik yeniden bağlanma:** bağlantı beklenmedik şekilde koparsa (sunucu yeniden başlatıldı, ağ kesildi)
+    istemci 1, 2, 4, 8… sn (en fazla 10 sn) arayla 10 kez yeniden bağlanmayı dener; durum göstergesinde deneme sayısı görünür.
+    "Bağlantıyı Kes" döngüyü durdurur, istenirse "Otomatik yeniden bağlan" kutusuyla kapatılabilir.
 
 ## Protokol
 
@@ -109,4 +112,3 @@ Ayrıntılı açıklama: [KOD-REHBERI.md](KOD-REHBERI.md)
 - Mesajlar şifrelenmez (TLS yok); yalnızca ders/yerel ağ kullanımı içindir.
 - Tek bir sohbet odası vardır; kullanıcı doğrulaması (parola) yoktur.
 - Sunucu kapanınca geçmiş saklanmaz; geçmiş yalnızca istemcide "Geçmişi Kaydet" ile dosyaya yazılabilir.
-- İstemci kopunca otomatik yeniden bağlanma yoktur; kullanıcı tekrar **Bağlan**'a basmalıdır.

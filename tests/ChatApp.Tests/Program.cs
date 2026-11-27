@@ -178,6 +178,44 @@ await Test("Sunucu durunca istemciye BaglantiKoptu bildirilir", async () =>
     Dogrula(!ali.Bagli, "İstemci bağlı görünmemeli");
 });
 
+await Test("Sunucu yeniden başlayınca istemci otomatik yeniden bağlanır", async () =>
+{
+    var sunucu = YeniSunucu();
+    int port = sunucu.Port;
+    var (ali, _) = YeniIstemci();
+    ali.OtomatikYenidenBaglan = true;
+    ali.IlkBekleme = TimeSpan.FromMilliseconds(200);
+    var denendi = new TaskCompletionSource();
+    var baglandi = new TaskCompletionSource();
+    ali.YenidenBaglaniyor += (_, _) => denendi.TrySetResult();
+    ali.YenidenBaglandi += (_, _) => baglandi.TrySetResult();
+    await ali.BaglanAsync("127.0.0.1", port, "Ali");
+
+    sunucu.Durdur();
+    Dogrula(await Task.WhenAny(denendi.Task, Task.Delay(3000)) == denendi.Task, "Yeniden bağlanma denemesi başlamalı");
+    var yeni = new ChatSunucu();
+    yeni.Baslat(port, IPAddress.Loopback);
+    Dogrula(await Task.WhenAny(baglandi.Task, Task.Delay(8000)) == baglandi.Task, "Yeniden bağlanılmalı");
+    Dogrula(ali.Bagli && yeni.Istemciler.Any(i => i.KullaniciAdi == "Ali"), "Ali yeni sunucuda görünmeli");
+    ali.Dispose();
+    yeni.Durdur();
+});
+
+await Test("Bağlantıyı Kes, devam eden yeniden bağlanmayı durdurur", async () =>
+{
+    var sunucu = YeniSunucu();
+    var (ali, _) = YeniIstemci();
+    ali.OtomatikYenidenBaglan = true;
+    ali.IlkBekleme = TimeSpan.FromMilliseconds(300);
+    await ali.BaglanAsync("127.0.0.1", sunucu.Port, "Ali");
+    sunucu.Durdur();
+    await Task.Delay(150);
+    Dogrula(ali.YenidenBaglaniyorMu, "Yeniden bağlanma sürüyor olmalı");
+    ali.BaglantiyiKes();
+    await Task.Delay(100);
+    Dogrula(!ali.YenidenBaglaniyorMu && !ali.Bagli, "Döngü durmalı");
+});
+
 await Test("Bağlı değilken mesaj göndermek hata verir", async () =>
 {
     var (ali, _) = YeniIstemci();
