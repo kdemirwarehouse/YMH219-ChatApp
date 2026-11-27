@@ -271,6 +271,31 @@ await Test("Parolalı sunucu: doğru parola kabul, yanlış/eksik parola reddedi
     sunucu.Durdur();
 });
 
+await Test("Odalar: mesajlar yalnızca aynı odaya gider, oda değiştirme ve liste", async () =>
+{
+    var sunucu = YeniSunucu();
+    var (ali, aliKutu) = YeniIstemci();
+    var (ayse, ayseKutu) = YeniIstemci();
+    var (veli, veliKutu) = YeniIstemci();
+    await ali.BaglanAsync("127.0.0.1", sunucu.Port, "Ali", oda: "Oyun");
+    await ayse.BaglanAsync("127.0.0.1", sunucu.Port, "Ayse", oda: "Oyun");
+    await veli.BaglanAsync("127.0.0.1", sunucu.Port, "Veli");
+    Dogrula(ali.Oda == "Oyun" && veli.Oda == "Genel", "Odalar doğru atanmalı");
+
+    await ali.GonderAsync("oyun odası mesajı");
+    await Bekle(ayseKutu, m => m.Metin == "oyun odası mesajı" && m.Oda == "Oyun");
+    await veli.GonderAsync("genel mesaj");
+    await Bekle(veliKutu, m => m.Metin == "genel mesaj");
+    Dogrula(!veliKutu.Any(m => m.Metin == "oyun odası mesajı"), "Veli Oyun odasının mesajını almamalı");
+
+    await veli.OdaDegistirAsync("Oyun");
+    await Bekle(veliKutu, m => m.Gecmis == true && m.Metin == "oyun odası mesajı");   // önce odanın geçmişi gelir
+    var liste = await Bekle(veliKutu, m => m.Tur == MesajTuru.KullaniciListesi && m.Oda == "Oyun");
+    Dogrula(liste.Kullanicilar!.SequenceEqual(new[] { "Ali", "Ayse", "Veli" }), "Oyun odasında 3 kişi olmalı");
+    Dogrula(ChatSunucu.OdaAdiHatasi("") is not null && ChatSunucu.OdaAdiHatasi("a/b") is not null, "Geçersiz oda adı reddedilmeli");
+    sunucu.Durdur();
+});
+
 await Test("Bağlı değilken mesaj göndermek hata verir", async () =>
 {
     var (ali, _) = YeniIstemci();

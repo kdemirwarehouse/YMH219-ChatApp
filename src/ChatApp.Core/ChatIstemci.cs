@@ -12,6 +12,7 @@ public sealed class ChatIstemci : IDisposable
     private CancellationTokenSource? _iptal;
     private bool _bilerekKapatildi;
     private (string Sunucu, int Port, string Ad, string? Parola)? _sonBaglanti;
+    private string _istenenOda = ChatMesaji.VarsayilanOda;
     private CancellationTokenSource? _yenidenBaglanmaIptal;
 
     public event EventHandler<ChatMesaji>? MesajAlindi;
@@ -43,12 +44,18 @@ public sealed class ChatIstemci : IDisposable
     public bool YenidenBaglaniyorMu => _yenidenBaglanmaIptal is not null;
     public string KullaniciAdi { get; private set; } = string.Empty;
 
+    /// <summary>Sunucunun bildirdiği güncel oda.</summary>
+    public string Oda { get; private set; } = ChatMesaji.VarsayilanOda;
+
     /// <summary>
     /// Sunucuya bağlanır ve kullanıcı adıyla katılır. Sunucu reddederse (ör. ad alınmışsa)
     /// <see cref="ChatBaglantiHatasi"/> fırlatılır.
     /// </summary>
-    public async Task BaglanAsync(string sunucu, int port, string kullaniciAdi, TimeSpan? zamanAsimi = null, string? parola = null)
+    public async Task BaglanAsync(string sunucu, int port, string kullaniciAdi, TimeSpan? zamanAsimi = null,
+                                  string? parola = null, string? oda = null)
     {
+        if (!string.IsNullOrWhiteSpace(oda))
+            _istenenOda = oda.Trim();
         if (Bagli)
             throw new InvalidOperationException("Zaten bağlı.");
         if (string.IsNullOrWhiteSpace(sunucu))
@@ -67,7 +74,7 @@ public sealed class ChatIstemci : IDisposable
         {
             await tcp.ConnectAsync(sunucu.Trim(), port, iptal.Token).ConfigureAwait(false);
             baglanti = new JsonSatirBaglantisi(tcp);
-            await baglanti.GonderAsync(new ChatMesaji { Tur = MesajTuru.Katil, Gonderen = kullaniciAdi!.Trim(), Parola = string.IsNullOrEmpty(parola) ? null : parola }, iptal.Token)
+            await baglanti.GonderAsync(new ChatMesaji { Tur = MesajTuru.Katil, Gonderen = kullaniciAdi!.Trim(), Parola = string.IsNullOrEmpty(parola) ? null : parola, Oda = _istenenOda }, iptal.Token)
                           .ConfigureAwait(false);
 
             // Sunucunun ilk cevabı: hoş geldin (Sistem) ya da Hata
@@ -78,6 +85,7 @@ public sealed class ChatIstemci : IDisposable
 
             KullaniciAdi = kullaniciAdi.Trim();
             _sonBaglanti = (sunucu.Trim(), port, KullaniciAdi, parola);
+            Oda = cevap.Oda ?? ChatMesaji.VarsayilanOda;
             _baglanti = baglanti;
             _bilerekKapatildi = false;
             _iptal = new CancellationTokenSource();
@@ -106,6 +114,16 @@ public sealed class ChatIstemci : IDisposable
             baglanti?.Dispose(); tcp.Dispose();
             throw;
         }
+    }
+
+    /// <summary>Başka bir odaya geçer; yeniden bağlanınca da bu odaya katılınır.</summary>
+    public Task OdaDegistirAsync(string oda)
+    {
+        string? hata = ChatSunucu.OdaAdiHatasi(oda);
+        if (hata is not null)
+            throw new ChatBaglantiHatasi(hata);
+        _istenenOda = oda.Trim();
+        return GonderAsync(new ChatMesaji { Tur = MesajTuru.OdaDegistir, Gonderen = KullaniciAdi, Oda = _istenenOda, Metin = "-" });
     }
 
     public Task GonderAsync(string metin) =>
@@ -141,6 +159,8 @@ public sealed class ChatIstemci : IDisposable
                 var mesaj = await baglanti.OkuAsync(iptal).ConfigureAwait(false);
                 if (mesaj is null)
                     break;
+                if (mesaj.Tur == MesajTuru.KullaniciListesi && mesaj.Oda is not null)
+                    Oda = mesaj.Oda;
                 MesajAlindi?.Invoke(this, mesaj);
             }
         }

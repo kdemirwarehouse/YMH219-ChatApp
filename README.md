@@ -52,7 +52,7 @@ Doğrudan açmak için: `ChatApp.exe --sunucu` veya `ChatApp.exe --istemci`.
 **Yerel ağda deneme:** Sunucuyu bir bilgisayarda başlatın; diğer bilgisayardaki istemcide sunucu adresi olarak
 o bilgisayarın IP'sini (`ipconfig` → IPv4) yazın. Windows Güvenlik Duvarı ilk çalıştırmada izin isteyebilir.
 
-**Testler:** `dotnet run --project tests/ChatApp.Tests` — gerçek TCP bağlantılarıyla 15 test.
+**Testler:** `dotnet run --project tests/ChatApp.Tests` — gerçek TCP bağlantılarıyla 16 test.
 
 ## Temel Özellikler
 
@@ -67,7 +67,10 @@ o bilgisayarın IP'sini (`ipconfig` → IPv4) yazın. Windows Güvenlik Duvarı 
   - Aynı kullanıcı adı, boş veya çok uzun ad reddedilir
   - Bir istemcinin kopması diğer istemcileri etkilemez
 - **İsteğe bağlı geliştirmeler**
-  - Birden fazla istemci aynı odada (herkese yayın)
+  - **Sohbet odaları:** istemci bağlanırken oda adı seçer (varsayılan *Genel*), sağ paneldeki kutudan başka bir odaya
+    **Geç**ebilir veya yeni oda açabilir. Sohbet mesajları ve katıldı/ayrıldı bildirimleri yalnızca aynı odaya gider;
+    çevrimiçi listesi odanın üyelerini, açılır liste aktif odaları gösterir. Her odanın geçmişi ayrı tutulur.
+    Özel mesaj odadan bağımsızdır. Sunucu listesinde her istemcinin odası görünür.
   - **Özel mesaj** — çevrimiçi listesinden kullanıcı seçip "Seçili kişiye özel"
   - **Mesaj geçmişini .txt dosyasına kaydetme**
   - Katıldı / ayrıldı bildirimleri ve canlı çevrimiçi listesi
@@ -90,7 +93,7 @@ Her mesaj tek satır JSON'dur (satır sonu = mesaj sonu):
 {"Tur":"Sohbet","Gonderen":"Ali","Metin":"Merhaba","Zaman":"2026-11-25T20:05:12+03:00"}
 ```
 
-Türler: `Katil`, `Sohbet`, `Ozel`, `Sistem`, `KullaniciListesi`, `Hata`. İstemcinin ilk mesajı `Katil` olmalıdır.
+Türler: `Katil`, `Sohbet`, `Ozel`, `Sistem`, `KullaniciListesi`, `Hata`, `OdaDegistir`. İsteğe bağlı alanlar: `Oda`, `Odalar`, `Parola` (yalnızca `Katil`), `Gecmis`. İstemcinin ilk mesajı `Katil` olmalıdır.
 Gönderen adı ve zaman **sunucu tarafından** atanır; bir istemci başkası adına mesaj gönderemez.
 
 ## Proje Yapısı
@@ -118,4 +121,3 @@ Ayrıntılı açıklama: [KOD-REHBERI.md](KOD-REHBERI.md)
 ## Bilinen Sınırlamalar / Geliştirme Notları
 
 - Mesajlar şifrelenmez (TLS yok); yalnızca ders/yerel ağ kullanımı içindir.
-- Tek bir sohbet odası vardır.

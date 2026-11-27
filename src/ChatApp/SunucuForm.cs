@@ -58,6 +58,7 @@ public class SunucuForm : Form
         lvIstemciler.Columns.Add("Kullanıcı adı", 150);
         lvIstemciler.Columns.Add("IP adresi : port", 180);
         lvIstemciler.Columns.Add("Bağlanma zamanı", 150);
+        lvIstemciler.Columns.Add("Oda", 100);
         lvIstemciler.Columns.Add("Mesaj", 70);
         grpIstemciler.Controls.Add(lvIstemciler);
 
@@ -130,6 +131,7 @@ public class SunucuForm : Form
             var oge = new ListViewItem(i.KullaniciAdi);
             oge.SubItems.Add(i.UzakAdres);
             oge.SubItems.Add(i.BaglanmaZamani.ToString("dd.MM.yyyy HH:mm:ss"));
+            oge.SubItems.Add(i.Oda);
             oge.SubItems.Add(i.MesajSayisi.ToString());
             lvIstemciler.Items.Add(oge);
         }

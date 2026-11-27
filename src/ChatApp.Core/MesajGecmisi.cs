@@ -39,7 +39,7 @@ public sealed class MesajGecmisi
         if (mesaj.Tur is not (MesajTuru.Sohbet or MesajTuru.Sistem))
             return;
 
-        var kayit = mesaj with { Gecmis = null, Kullanicilar = null };
+        var kayit = mesaj with { Gecmis = null, Kullanicilar = null, Odalar = null, Oda = mesaj.Oda ?? ChatMesaji.VarsayilanOda };
         lock (_kilit)
         {
             _mesajlar.AddLast(kayit);
@@ -63,11 +63,15 @@ public sealed class MesajGecmisi
         }
     }
 
-    /// <summary>Yeni katılan istemciye gönderilecek son mesajlar (eskiden yeniye).</summary>
-    public List<ChatMesaji> SonMesajlar(int adet = 50)
+    /// <summary>Yeni katılan istemciye gönderilecek son mesajlar (eskiden yeniye). Oda verilirse yalnızca o odanınkiler.</summary>
+    public List<ChatMesaji> SonMesajlar(int adet = 50, string? oda = null)
     {
         lock (_kilit)
-            return _mesajlar.Skip(Math.Max(0, _mesajlar.Count - adet)).Select(m => m with { Gecmis = true }).ToList();
+        {
+            var secili = _mesajlar.Where(m => oda is null ||
+                string.Equals(m.Oda ?? ChatMesaji.VarsayilanOda, oda, StringComparison.OrdinalIgnoreCase)).ToList();
+            return secili.Skip(Math.Max(0, secili.Count - adet)).Select(m => m with { Gecmis = true }).ToList();
+        }
     }
 
     public void Temizle()

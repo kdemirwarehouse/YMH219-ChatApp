@@ -26,6 +26,8 @@ public class IstemciForm : Form
     private readonly Button btnGecmisKaydet;
     private readonly CheckBox chkYenidenBaglan;
     private readonly TextBox txtParola;
+    private readonly ComboBox cmbOda;
+    private readonly Button btnOdaGec;
 
     public IstemciForm(int numara = 1)
     {
@@ -77,9 +79,18 @@ public class IstemciForm : Form
             DrawMode = DrawMode.OwnerDrawFixed, ItemHeight = 20, Font = new Font("Segoe UI", 10F)
         };
         lstMesajlar.DrawItem += LstMesajlar_DrawItem;
-        var grpKullanicilar = new GroupBox { Text = "Çevrimiçi", Dock = DockStyle.Fill };
+        var grpKullanicilar = new GroupBox { Name = "grpKullanicilar", Text = "Oda: Genel", Dock = DockStyle.Fill };
         lstKullanicilar = new ListBox { Name = "lstKullanicilar", Dock = DockStyle.Fill, IntegralHeight = false };
+        var pnlOda = new TableLayoutPanel { Dock = DockStyle.Bottom, Height = 34, ColumnCount = 2 };
+        pnlOda.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+        pnlOda.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        cmbOda = new ComboBox { Name = "cmbOda", Dock = DockStyle.Fill, Text = ChatMesaji.VarsayilanOda, MaxLength = 20 };
+        btnOdaGec = new Button { Name = "btnOdaGec", Text = "Geç", AutoSize = true, Enabled = false };
+        pnlOda.Controls.Add(cmbOda, 0, 0);
+        pnlOda.Controls.Add(btnOdaGec, 1, 0);
         grpKullanicilar.Controls.Add(lstKullanicilar);
+        grpKullanicilar.Controls.Add(pnlOda);
+        btnOdaGec.Click += BtnOdaGec_Click;
         split.Panel1.Controls.Add(lstMesajlar);
         split.Panel1.Padding = new Padding(8, 0, 0, 0);
         split.Panel2.Controls.Add(grpKullanicilar);
@@ -88,7 +99,7 @@ public class IstemciForm : Form
         Controls.Add(split);
         Controls.Add(pnlAlt);
         Controls.Add(pnlBaglanti);
-        Load += (_, _) => split.SplitterDistance = Math.Max(100, split.Width - 180);
+        Load += (_, _) => split.SplitterDistance = Math.Max(100, split.Width - 200);
         AcceptButton = btnGonder;
 
         btnBaglan.Click += BtnBaglan_Click;
@@ -131,7 +142,7 @@ public class IstemciForm : Form
         try
         {
             // await sırasında arayüz donmaz; devamı yine UI iş parçacığında çalışır
-            await _istemci.BaglanAsync(txtSunucu.Text, (int)nudPort.Value, txtKullanici.Text, parola: txtParola.Text);
+            await _istemci.BaglanAsync(txtSunucu.Text, (int)nudPort.Value, txtKullanici.Text, parola: txtParola.Text, oda: cmbOda.Text);
             txtMesaj.Focus();
         }
         catch (ChatBaglantiHatasi ex)
@@ -139,6 +150,19 @@ public class IstemciForm : Form
             MessageBox.Show(this, ex.Message, "Bağlanılamadı", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
         ArayuzuGuncelle();
+    }
+
+    private async void BtnOdaGec_Click(object? sender, EventArgs e)
+    {
+        try
+        {
+            await _istemci.OdaDegistirAsync(cmbOda.Text);
+            txtMesaj.Focus();
+        }
+        catch (ChatBaglantiHatasi ex)
+        {
+            MessageBox.Show(this, ex.Message, "Odaya geçilemedi", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
     }
 
     private async void BtnGonder_Click(object? sender, EventArgs e)
@@ -182,6 +206,14 @@ public class IstemciForm : Form
                 lstKullanicilar.Items.Add(k);
             if (secili is not null && lstKullanicilar.Items.Contains(secili))
                 lstKullanicilar.SelectedItem = secili;
+
+            if (lstKullanicilar.Parent is GroupBox grp)
+                grp.Text = $"Oda: {_istemci.Oda} ({lstKullanicilar.Items.Count} kişi)";
+            string yazilan = cmbOda.Text;
+            cmbOda.Items.Clear();
+            foreach (var oda in m.Odalar ?? new List<string>())
+                cmbOda.Items.Add(oda);
+            cmbOda.Text = yazilan;
             return;
         }
         // Yeniden bağlanınca sunucu geçmişi tekrar gönderir; zaten gösterilmiş mesajları atla
@@ -260,7 +292,7 @@ public class IstemciForm : Form
         btnBaglan.Enabled = !bagli && !deniyor;
         txtSunucu.Enabled = nudPort.Enabled = txtKullanici.Enabled = txtParola.Enabled = !bagli && !deniyor;
         btnKes.Enabled = bagli || deniyor;
-        txtMesaj.Enabled = btnGonder.Enabled = chkOzel.Enabled = bagli;
+        txtMesaj.Enabled = btnGonder.Enabled = chkOzel.Enabled = btnOdaGec.Enabled = bagli;
         lblDurum.Text = bagli ? $"Bağlı: {_istemci.KullaniciAdi}" : "Bağlı değil";
         lblDurum.BackColor = bagli ? Color.FromArgb(30, 140, 60) : Color.DimGray;
         if (!bagli)

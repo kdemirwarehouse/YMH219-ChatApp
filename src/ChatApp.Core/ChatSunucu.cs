@@ -21,6 +21,9 @@ public sealed class BagliIstemci
     public string UzakAdres { get; }
     public DateTime BaglanmaZamani { get; }
     public int MesajSayisi { get; internal set; }
+
+    /// <summary>İstemcinin bulunduğu sohbet odası.</summary>
+    public string Oda { get; internal set; } = ChatMesaji.VarsayilanOda;
     internal JsonSatirBaglantisi Baglanti { get; }
 }
 
@@ -140,7 +143,10 @@ public sealed class ChatSunucu : IDisposable
                 return;
             }
 
-            istemci = new BagliIstemci(ilk!.Gonderen.Trim(), baglanti);
+            istemci = new BagliIstemci(ilk!.Gonderen.Trim(), baglanti)
+            {
+                Oda = OdaAdiHatasi(ilk.Oda) is null ? ilk.Oda!.Trim() : ChatMesaji.VarsayilanOda
+            };
             if (!_istemciler.TryAdd(istemci.KullaniciAdi, istemci))
             {
                 istemci = null;
@@ -148,12 +154,12 @@ public sealed class ChatSunucu : IDisposable
                 return;
             }
 
-            GunlukYaz($"{istemci.KullaniciAdi} bağlandı ({istemci.UzakAdres}).");
+            GunlukYaz($"{istemci.KullaniciAdi} bağlandı ({istemci.UzakAdres}, oda: {istemci.Oda})."); 
             IstemciBaglandi?.Invoke(this, istemci);
-            await baglanti.GonderAsync(ChatMesaji.Sistem($"Hoş geldin {istemci.KullaniciAdi}! Sohbete katıldın."), iptal).ConfigureAwait(false);
-            foreach (var eski in Gecmis.SonMesajlar(50))
+            await baglanti.GonderAsync(ChatMesaji.Sistem($"Hoş geldin {istemci.KullaniciAdi}! '{istemci.Oda}' odasına katıldın.") with { Oda = istemci.Oda }, iptal).ConfigureAwait(false);
+            foreach (var eski in Gecmis.SonMesajlar(50, istemci.Oda))
                 await baglanti.GonderAsync(eski, iptal).ConfigureAwait(false);
-            await HerkeseGonderAsync(Gecmise(ChatMesaji.Sistem($"{istemci.KullaniciAdi} sohbete katıldı.")), haric: istemci.KullaniciAdi).ConfigureAwait(false);
+            await OdayaGonderAsync(istemci.Oda, Gecmise(ChatMesaji.Sistem($"{istemci.KullaniciAdi} sohbete katıldı.") with { Oda = istemci.Oda }), haric: istemci.KullaniciAdi).ConfigureAwait(false);
             await KullaniciListesiniGonderAsync().ConfigureAwait(false);
 
             // 2) Mesaj döngüsü
@@ -185,7 +191,7 @@ public sealed class ChatSunucu : IDisposable
                 IstemciAyrildi?.Invoke(this, istemci);
                 if (Calisiyor)
                 {
-                    await HerkeseGonderAsync(Gecmise(ChatMesaji.Sistem($"{istemci.KullaniciAdi} sohbetten ayrıldı."))).ConfigureAwait(false);
+                    await OdayaGonderAsync(istemci.Oda, Gecmise(ChatMesaji.Sistem($"{istemci.KullaniciAdi} sohbetten ayrıldı.") with { Oda = istemci.Oda })).ConfigureAwait(false);
                     await KullaniciListesiniGonderAsync().ConfigureAwait(false);
                 }
             }
@@ -222,20 +228,67 @@ public sealed class ChatSunucu : IDisposable
         CryptographicOperations.FixedTimeEquals(SHA256.HashData(Encoding.UTF8.GetBytes(a)),
                                                 SHA256.HashData(Encoding.UTF8.GetBytes(b)));
 
+    /// <summary>Oda adını doğrular (1-20 karakter; harf, rakam, boşluk, - ve _). Sorun yoksa null.</summary>
+    public static string? OdaAdiHatasi(string? oda)
+    {
+        string ad = oda?.Trim() ?? "";
+        if (ad.Length is 0 or > 20)
+            return "Oda adı 1-20 karakter olmalı.";
+        if (!ad.All(c => char.IsLetterOrDigit(c) || c is ' ' or '-' or '_'))
+            return "Oda adında yalnızca harf, rakam, boşluk, - ve _ kullanılabilir.";
+        return null;
+    }
+
+    /// <summary>Sunucudaki aktif odalar (varsayılan oda her zaman listededir).</summary>
+    public IReadOnlyList<string> Odalar =>
+        _istemciler.Values.Select(i => i.Oda).Append(ChatMesaji.VarsayilanOda)
+                   .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(o => o).ToList();
+
+    private async Task OdaDegistirAsync(BagliIstemci istemci, string? yeniOda)
+    {
+        string? hata = OdaAdiHatasi(yeniOda);
+        if (hata is not null)
+        {
+            await GuvenliGonderAsync(istemci, ChatMesaji.HataMesaji(hata)).ConfigureAwait(false);
+            return;
+        }
+        string eski = istemci.Oda, yeni = yeniOda!.Trim();
+        if (eski.Equals(yeni, StringComparison.OrdinalIgnoreCase))
+            return;
+
+        istemci.Oda = yeni;
+        GunlukYaz($"{istemci.KullaniciAdi}: '{eski}' → '{yeni}' odası.");
+        await OdayaGonderAsync(eski, Gecmise(ChatMesaji.Sistem($"{istemci.KullaniciAdi} '{yeni}' odasına geçti.") with { Oda = eski })).ConfigureAwait(false);
+        await GuvenliGonderAsync(istemci, ChatMesaji.Sistem($"'{yeni}' odasına geçtin.") with { Oda = yeni }).ConfigureAwait(false);
+        foreach (var m in Gecmis.SonMesajlar(50, yeni))
+            await GuvenliGonderAsync(istemci, m).ConfigureAwait(false);
+        await OdayaGonderAsync(yeni, Gecmise(ChatMesaji.Sistem($"{istemci.KullaniciAdi} odaya katıldı.") with { Oda = yeni }), haric: istemci.KullaniciAdi).ConfigureAwait(false);
+        await KullaniciListesiniGonderAsync().ConfigureAwait(false);
+    }
+
     private async Task MesajiIsleAsync(BagliIstemci istemci, ChatMesaji gelen)
     {
+        if (gelen.Tur == MesajTuru.OdaDegistir)
+        {
+            await OdaDegistirAsync(istemci, gelen.Oda).ConfigureAwait(false);
+            return;
+        }
         if (string.IsNullOrWhiteSpace(gelen.Metin))
             return;
 
         // Gönderen ve zaman sunucu tarafından belirlenir; istemci başkası adına mesaj atamaz.
         istemci.MesajSayisi++;
-        var mesaj = gelen with { Gonderen = istemci.KullaniciAdi, Zaman = DateTime.Now, Kullanicilar = null, Gecmis = null, Parola = null };
+        var mesaj = gelen with
+        {
+            Gonderen = istemci.KullaniciAdi, Zaman = DateTime.Now, Kullanicilar = null, Odalar = null,
+            Gecmis = null, Parola = null, Oda = istemci.Oda
+        };
 
         switch (gelen.Tur)
         {
             case MesajTuru.Sohbet:
                 MesajIletildi?.Invoke(this, mesaj);
-                await HerkeseGonderAsync(Gecmise(mesaj)).ConfigureAwait(false);
+                await OdayaGonderAsync(istemci.Oda, Gecmise(mesaj)).ConfigureAwait(false);
                 break;
 
             case MesajTuru.Ozel when gelen.Alici is not null:
@@ -261,13 +314,32 @@ public sealed class ChatSunucu : IDisposable
         return mesaj;
     }
 
-    private Task KullaniciListesiniGonderAsync() =>
-        HerkeseGonderAsync(new ChatMesaji
+    /// <summary>Her istemciye kendi odasındaki kullanıcıları ve aktif oda listesini gönderir.</summary>
+    private async Task KullaniciListesiniGonderAsync()
+    {
+        var odalar = Odalar.ToList();
+        var hepsi = _istemciler.Values.ToList();
+        var gorevler = hepsi.Select(i => GuvenliGonderAsync(i, new ChatMesaji
         {
             Tur = MesajTuru.KullaniciListesi,
             Gonderen = "Sunucu",
-            Kullanicilar = _istemciler.Keys.OrderBy(k => k).ToList()
-        });
+            Oda = i.Oda,
+            Odalar = odalar,
+            Kullanicilar = hepsi.Where(k => k.Oda.Equals(i.Oda, StringComparison.OrdinalIgnoreCase))
+                                .Select(k => k.KullaniciAdi).OrderBy(k => k).ToList()
+        }));
+        await Task.WhenAll(gorevler).ConfigureAwait(false);
+    }
+
+    /// <summary>Yalnızca belirtilen odadaki istemcilere gönderir.</summary>
+    private async Task OdayaGonderAsync(string oda, ChatMesaji mesaj, string? haric = null)
+    {
+        var gorevler = _istemciler.Values
+            .Where(i => i.Oda.Equals(oda, StringComparison.OrdinalIgnoreCase))
+            .Where(i => haric is null || !i.KullaniciAdi.Equals(haric, StringComparison.OrdinalIgnoreCase))
+            .Select(i => GuvenliGonderAsync(i, mesaj));
+        await Task.WhenAll(gorevler).ConfigureAwait(false);
+    }
 
     private async Task HerkeseGonderAsync(ChatMesaji mesaj, string? haric = null)
     {
