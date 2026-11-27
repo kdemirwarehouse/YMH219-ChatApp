@@ -19,13 +19,17 @@ Gerçek ağ üzerinden (TLS'li) sohbet için masaüstü uygulaması kullanılır
 
 ## Ekran Görüntüleri
 
-**Sunucu:** bağlı istemcilerin kullanıcı adı, IP:port, bağlanma zamanı ve mesaj sayısı + sunucu günlüğü
+**Sunucu:** TLS açık; bağlı istemcilerin kullanıcı adı, IP:port, bağlanma zamanı, **odası** ve mesaj sayısı + sunucu günlüğü
 
 ![Sunucu penceresi](docs/screenshots/01-sunucu-bagli-istemciler.png)
 
-| İstemci (Ayşe) — genel sohbet | İstemci (Ali) — özel mesaj (mor) ve çevrimiçi listesi |
+| İstemci (Ayşe) — 🔒 TLS, parmak izi doğrulandı | İstemci (Ali) — geçmiş mesaj (soluk) ve özel mesaj (mor) |
 |---|---|
 | ![İstemci sohbet](docs/screenshots/02-istemci-sohbet.png) | ![Özel mesaj](docs/screenshots/03-istemci-ozel-mesaj.png) |
+
+**Ayrı oda:** Mehmet *Oyun* odasında; *Genel* odasının mesajlarını görmez.
+
+![Oyun odası](docs/screenshots/04-istemci-oyun-odasi.png)
 
 ## Kullanılan Teknolojiler
 
@@ -135,4 +139,9 @@ YMH219-ChatApp/
 Ayrıntılı açıklama: [KOD-REHBERI.md](KOD-REHBERI.md)
 
 ## Bilinen Sınırlamalar / Geliştirme Notları
+
+- TLS sertifikası kendinden imzalıdır (CA yok); ilk bağlantıdaki parmak izi kullanıcı tarafından sunucuyla
+  karşılaştırılmalıdır (sunucu günlüğünde ve istemcide görünür). Sertifika yenilenirse istemcideki
+  `bilinen-sunucular.txt` satırı silinmelidir.
+- Web demosu yalnızca aynı tarayıcıdaki sekmeler arasında çalışır (gerçek ağ sohbeti masaüstü sürümündedir).
 
