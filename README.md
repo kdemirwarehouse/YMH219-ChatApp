@@ -10,6 +10,13 @@ Nesne Tabanlı Programlama (YMH 219) dersi ek uygulama ödevidir.
 | **Öğrenci numarası** | 240541007 |
 | **Ders** | Nesne Tabanlı Programlama (YMH 219) |
 
+### ▶ Tarayıcı demosu: **https://kdemirwarehouse.github.io/YMH219-ChatApp/**
+
+Statik GitHub Pages'te TCP sunucusu çalıştırılamadığından web demosu (`web/index.html`) aynı JSON protokolünü
+**aynı tarayıcıdaki sekmeler arasında** `BroadcastChannel` ile taşır: kullanıcı adı, odalar, özel mesaj, çevrimiçi listesi,
+oda geçmişi (`localStorage`) ve `.txt` kaydetme çalışır. İkinci kullanıcı için sayfadaki **+ Yeni sekme** düğmesini kullanın.
+Gerçek ağ üzerinden (TLS'li) sohbet için masaüstü uygulaması kullanılır.
+
 ## Ekran Görüntüleri
 
 **Sunucu:** bağlı istemcilerin kullanıcı adı, IP:port, bağlanma zamanı ve mesaj sayısı + sunucu günlüğü
@@ -120,6 +127,8 @@ YMH219-ChatApp/
 │       ├── SunucuForm.cs
 │       └── IstemciForm.cs
 ├── tests/ChatApp.Tests/
+├── web/index.html                  Tarayıcı demosu (BroadcastChannel), GitHub Pages
+├── .github/workflows/pages.yml     web/ klasörünü GitHub Pages'e deploy eden iş akışı
 └── docs/screenshots/
 ```
 
