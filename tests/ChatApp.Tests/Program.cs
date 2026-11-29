@@ -345,6 +345,46 @@ await Test("Bağlı değilken mesaj göndermek hata verir", async () =>
     Dogrula(hata, "ChatBaglantiHatasi beklenirdi");
 });
 
+await Test("Satır sınırı: yeni satır göndermeyen istemci kesilir, bellek şişmez; sunucu çalışmaya devam eder", async () =>
+{
+    var sunucu = new ChatSunucu();
+    sunucu.Baslat(0, IPAddress.Loopback);
+    using (var tcp = new System.Net.Sockets.TcpClient())
+    {
+        await tcp.ConnectAsync("127.0.0.1", sunucu.Port);
+        var akis = tcp.GetStream();
+        var katil = System.Text.Encoding.UTF8.GetBytes(new ChatMesaji { Tur = MesajTuru.Katil, Gonderen = "Kotu" }.JsonSatiri() + "\n");
+        await akis.WriteAsync(katil);
+        // Sınırın (16 KB) çok üstünde, hiç yeni satır içermeyen veri
+        var parca = new byte[8 * 1024]; Array.Fill(parca, (byte)'a');
+        bool kesildi = false;
+        try
+        {
+            for (int i = 0; i < 512 && !kesildi; i++)   // en fazla 4 MB
+            {
+                await akis.WriteAsync(parca);
+                if (i >= 8 && i % 8 == 0)
+                {
+                    await Task.Delay(30);
+                    // Sunucu bağlantıyı kapattıysa kalan okuma 0 bayt / hata verir
+                    akis.ReadTimeout = 50;
+                    var tampon = new byte[4096];
+                    try { while (akis.DataAvailable) { if (await akis.ReadAsync(tampon) == 0) { kesildi = true; break; } } }
+                    catch (IOException) { kesildi = true; }
+                    if (!kesildi && !sunucu.Istemciler.Any(c => c.KullaniciAdi == "Kotu")) kesildi = true;
+                }
+            }
+        }
+        catch (IOException) { kesildi = true; }
+        Dogrula(kesildi, "Sunucu 4 MB'lık satırsız veriye rağmen istemciyi kesmedi");
+    }
+    await Task.Delay(100);
+    var (ali, _) = YeniIstemci();
+    await ali.BaglanAsync("127.0.0.1", sunucu.Port, "Ali");
+    Dogrula(ali.Bagli, "Sunucu sonraki istemcileri kabul etmeye devam etmeli");
+    sunucu.Durdur();
+});
+
 Console.WriteLine();
 Console.WriteLine($"Sonuç: {basarili} başarılı, {basarisiz} başarısız");
 return basarisiz == 0 ? 0 : 1;

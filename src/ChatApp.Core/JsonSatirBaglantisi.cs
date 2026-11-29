@@ -56,12 +56,28 @@ public sealed class JsonSatirBaglantisi : IDisposable
     /// <summary>Bir sonraki mesajı okur. Karşı taraf bağlantıyı kapattıysa null döner.</summary>
     public async Task<ChatMesaji?> OkuAsync(CancellationToken iptal = default)
     {
-        string? satir = await _okuyucu.ReadLineAsync(iptal).ConfigureAwait(false);
-        if (satir is null)
-            return null;
-        if (satir.Length > MaksimumSatirUzunlugu)
-            throw new InvalidDataException("Mesaj çok uzun.");
-        return ChatMesaji.JsondanOku(satir);
+        // ReadLineAsync satırın tamamını belleğe okuduktan sonra döner; yeni satır göndermeyen bir istemci
+        // sınırsız bellek tüketebilirdi. Bu yüzden karakter karakter okunur ve sınır aşılır aşılmaz kesilir.
+        var satir = new StringBuilder();
+        var tek = new char[1];
+        while (true)
+        {
+            int n = await _okuyucu.ReadAsync(tek.AsMemory(), iptal).ConfigureAwait(false);
+            if (n == 0)
+            {
+                if (satir.Length == 0)
+                    return null;   // karşı taraf bağlantıyı kapattı
+                break;             // son satır yeni satırsız bitti
+            }
+            if (tek[0] == '\n')
+                break;
+            if (tek[0] == '\r')
+                continue;
+            satir.Append(tek[0]);
+            if (satir.Length > MaksimumSatirUzunlugu)
+                throw new InvalidDataException("Mesaj çok uzun.");
+        }
+        return ChatMesaji.JsondanOku(satir.ToString());
     }
 
     public void Dispose()

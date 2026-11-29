@@ -64,7 +64,7 @@ Doğrudan açmak için: `ChatApp.exe --sunucu` veya `ChatApp.exe --istemci`.
 **Yerel ağda deneme:** Sunucuyu bir bilgisayarda başlatın; diğer bilgisayardaki istemcide sunucu adresi olarak
 o bilgisayarın IP'sini (`ipconfig` → IPv4) yazın. Windows Güvenlik Duvarı ilk çalıştırmada izin isteyebilir.
 
-**Testler:** `dotnet run --project tests/ChatApp.Tests` — gerçek TCP bağlantılarıyla 17 test.
+**Testler:** `dotnet run --project tests/ChatApp.Tests` — gerçek TCP bağlantılarıyla 18 test.
 
 ## Temel Özellikler
 
@@ -137,11 +137,3 @@ YMH219-ChatApp/
 ```
 
 Ayrıntılı açıklama: [KOD-REHBERI.md](KOD-REHBERI.md)
-
-## Bilinen Sınırlamalar / Geliştirme Notları
-
-- TLS sertifikası kendinden imzalıdır (CA yok); ilk bağlantıdaki parmak izi kullanıcı tarafından sunucuyla
-  karşılaştırılmalıdır (sunucu günlüğünde ve istemcide görünür). Sertifika yenilenirse istemcideki
-  `bilinen-sunucular.txt` satırı silinmelidir.
-- Web demosu yalnızca aynı tarayıcıdaki sekmeler arasında çalışır (gerçek ağ sohbeti masaüstü sürümündedir).
-
